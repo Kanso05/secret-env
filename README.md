@@ -105,6 +105,23 @@ src/ssh_secret_env/
     └── outbound/            engines, passphrase, export to the shell
 ```
 
+## Release
+
+Pushing a version tag runs the tests, builds the wheel and the sdist, and creates a GitHub release with both attached:
+
+```bash
+# after bumping `version` in pyproject.toml
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+The tag must match the version in `pyproject.toml`. Once the release is created, the same packages are published to PyPI, so `pip install ssh-secret-env` gets the new version. A release can also be installed directly:
+
+```bash
+pip install https://github.com/Kanso05/secret-env/releases/download/v0.1.0/ssh_secret_env-0.1.0-py3-none-any.whl
+```
+
+PyPI publishing uses [trusted publishing](https://docs.pypi.org/trusted-publishers/), so no token is stored. One-time setup on pypi.org (*Your projects > Publishing*, or *Your account > Publishing* for a new project): add a GitHub publisher with owner `Kanso05`, repository `secret-env`, workflow `release.yml` and environment `pypi`. Then create an environment named `pypi` in the repository settings (*Settings > Environments*); adding yourself as a required reviewer makes each upload wait for your approval.
+
 ## License
 
 MIT
