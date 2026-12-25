@@ -1,0 +1,68 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ssh-secret-env"
+version = "0.1.0"
+description = "Chiffre et déchiffre des secrets et des variables d'environnement avec une clé SSH"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["ssh", "secret", "chiffrement", "encryption", "age", "environment-variables"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Natural Language :: French",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Security :: Cryptography",
+    "Typing :: Typed",
+]
+dependencies = ["pyrage>=1.4", "cryptography[ssh]"]
+
+[project.optional-dependencies]
+# Borné à 0.5.x : le format de pyage pour Ed25519 n'est pas standard et pourrait changer.
+pyage = ["age~=0.5.1"]
+dev = ["ssh-secret-env[pyage]", "pytest>=8", "pytest-cov>=7", "ruff", "vulture"]
+
+[project.scripts]
+secret-env = "ssh_secret_env.__main__:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source_pkgs = ["ssh_secret_env"]
+branch = true
+patch = ["subprocess"]  # mesure aussi les tests lancés dans un vrai shell
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 95
+exclude_also = ['if __name__ == "__main__":']
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RUF", "BLE"]
+
+[tool.ruff.lint.per-file-ignores]
+# Guillemets typographiques voulus : ils servent de cas de test.
+"tests/*" = ["RUF001"]
+
+[tool.vulture]
+paths = ["src"]
+min_confidence = 60
+# Surcharge appelée par argparse.
+ignore_names = ["error"]
