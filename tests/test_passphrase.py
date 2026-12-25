@@ -1,4 +1,4 @@
-"""Provenance de la passphrase, y compris dans un vrai terminal."""
+"""Where the passphrase comes from, including in a real terminal."""
 
 import os
 import select
@@ -9,65 +9,65 @@ import time
 import pytest
 from conftest import PASSPHRASE
 
-from ssh_secret_env import chiffrer
-from ssh_secret_env.adaptateurs.sortants.passphrase import PassphraseFichier, PassphraseFournie
+from ssh_secret_env import encrypt
+from ssh_secret_env.adapters.outbound.passphrase import FilePassphrase, SuppliedPassphrase
 
-posix = pytest.mark.skipif(os.name == "nt", reason="terminal POSIX requis")
-
-
-@pytest.mark.parametrize("fin", ["", "\n", "\r\n"])
-def test_fichier(tmp_path, fin):
-    fichier = tmp_path / "pp"
-    fichier.write_bytes(f" é {fin}".encode())
-    assert PassphraseFichier(fichier).obtenir() == " é ".encode()
+posix = pytest.mark.skipif(os.name == "nt", reason="POSIX terminal required")
 
 
-def test_passphrase_absente_des_traces():
-    assert "confidentiel" not in repr(PassphraseFournie("confidentiel"))
+@pytest.mark.parametrize("ending", ["", "\n", "\r\n"])
+def test_file(tmp_path, ending):
+    file = tmp_path / "pp"
+    file.write_bytes(f" é {ending}".encode())
+    assert FilePassphrase(file).get() == " é ".encode()
+
+
+def test_passphrase_absent_from_repr():
+    assert "confidential" not in repr(SuppliedPassphrase("confidential"))
 
 
 @posix
-def test_sans_terminal(cles):
-    """La passphrase n'est jamais lue sur l'entrée standard, où elle pourrait s'afficher."""
-    valeur = chiffrer("secret", cles["ed25519"].publique)
-    resultat = subprocess.run(
-        [sys.executable, "-m", "ssh_secret_env", "dechiffrer", "X", cles["ed25519"].privee, valeur],
+def test_no_terminal(keys):
+    """The passphrase is never read from standard input, where it could be echoed."""
+    value = encrypt("secret", keys["ed25519"].public)
+    result = subprocess.run(
+        [sys.executable, "-m", "ssh_secret_env", "decrypt", "X", keys["ed25519"].private, value],
         input=PASSPHRASE + "\n",
         capture_output=True,
         start_new_session=True,
         encoding="utf-8",
         check=False,
     )
-    assert (resultat.returncode, resultat.stdout) == (1, "false\n")
-    assert "--passphrase-fichier" in resultat.stderr
+    assert (result.returncode, result.stdout) == (1, "false\n")
+    assert "--passphrase-file" in result.stderr
 
 
 @posix
-def test_dans_un_terminal(cles):
-    """Le chiffré arrive par un tube, la passphrase est lue sur le terminal, sans écho."""
+def test_in_a_terminal(keys):
+    """The ciphertext arrives through a pipe, the passphrase is read from the terminal, unechoed."""
     import pty
 
-    valeur = chiffrer("mon secret", cles["ed25519"].publique)
-    commande = (
-        f"eval \"$(echo {valeur} | '{sys.executable}' -m ssh_secret_env dechiffrer CLAIR "
-        f'\'{cles["ed25519"].privee}\')"; echo "[$CLAIR]"'
+    value = encrypt("my secret", keys["ed25519"].public)
+    command = (
+        f"eval \"$(echo {value} | '{sys.executable}' -m ssh_secret_env decrypt PLAIN "
+        f'\'{keys["ed25519"].private}\')"; echo "[$PLAIN]"'
     )
     pid, terminal = pty.fork()
     if pid == 0:
-        os.execvp("sh", ["sh", "-c", commande])
+        os.execvp("sh", ["sh", "-c", command])
 
-    ecran, repondu, limite = b"", False, time.monotonic() + 30
-    while time.monotonic() < limite:
+    screen, answered, deadline = b"", False, time.monotonic() + 30
+    while time.monotonic() < deadline:
         if select.select([terminal], [], [], 0.2)[0]:
             try:
-                ecran += os.read(terminal, 4096)
-            except OSError:  # fin du processus
+                screen += os.read(terminal, 4096)
+            except OSError:  # process ended
                 break
-        if not repondu and b"Passphrase" in ecran:
+        if not answered and b"passphrase" in screen:
             os.write(terminal, PASSPHRASE.encode() + b"\n")
-            repondu = True
+            answered = True
     os.close(terminal)
     os.waitpid(pid, 0)
 
-    assert "[mon secret]" in ecran.decode()
-    assert PASSPHRASE not in ecran.decode()
+    assert "[my secret]" in screen.decode()
+    assert PASSPHRASE not in screen.decode()

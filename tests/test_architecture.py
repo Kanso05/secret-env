@@ -1,4 +1,4 @@
-"""Règle de dépendance : le cœur ignore les adaptateurs et les paquets tiers."""
+"""Dependency rule: the core knows neither the adapters nor third-party packages."""
 
 import ast
 import sys
@@ -8,28 +8,28 @@ import pytest
 
 import ssh_secret_env
 
-RACINE = Path(ssh_secret_env.__file__).parent
-COUCHES_AUTORISEES = {"domaine": {"domaine"}, "application": {"domaine", "application"}}
+ROOT = Path(ssh_secret_env.__file__).parent
+ALLOWED_LAYERS = {"domain": {"domain"}, "application": {"domain", "application"}}
 
 
-@pytest.mark.parametrize("couche", COUCHES_AUTORISEES)
-def test_le_coeur_ne_depend_que_de_lui_meme(couche):
-    fautifs = []
-    for fichier in (RACINE / couche).glob("*.py"):
-        for noeud in ast.walk(ast.parse(fichier.read_text(encoding="utf-8"))):
-            if isinstance(noeud, ast.Import):
-                imports = [(0, alias.name) for alias in noeud.names]
-            elif isinstance(noeud, ast.ImportFrom):
-                imports = [(noeud.level, noeud.module or "")]
+@pytest.mark.parametrize("layer", ALLOWED_LAYERS)
+def test_the_core_only_depends_on_itself(layer):
+    offenders = []
+    for file in (ROOT / layer).glob("*.py"):
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                imports = [(0, alias.name) for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                imports = [(node.level, node.module or "")]
             else:
                 continue
-            for niveau, module in imports:
-                tete = module.partition(".")[0]
-                permis = {
-                    0: tete in sys.stdlib_module_names,
+            for level, module in imports:
+                head = module.partition(".")[0]
+                allowed = {
+                    0: head in sys.stdlib_module_names,
                     1: True,
-                    2: tete in COUCHES_AUTORISEES[couche],
+                    2: head in ALLOWED_LAYERS[layer],
                 }
-                if not permis.get(niveau, False):
-                    fautifs.append(f"{fichier.name}:{noeud.lineno} importe {module}")
-    assert not fautifs
+                if not allowed.get(level, False):
+                    offenders.append(f"{file.name}:{node.lineno} imports {module}")
+    assert not offenders

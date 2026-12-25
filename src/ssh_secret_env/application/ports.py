@@ -1,27 +1,27 @@
-"""Ports de sortie : ce que le cœur attend de l'extérieur."""
+"""Output ports: what the core expects from the outside."""
 
 from pathlib import Path
 from typing import Protocol
 
-from ..domaine.modele import NomVariable
+from ..domain.model import VariableName
 
 
-class Moteur(Protocol):
-    """Chiffrement par clé publique SSH, déchiffrement par clé privée.
+class Engine(Protocol):
+    """Encryption with an SSH public key, decryption with a private key.
 
-    Lève ErreurSecret pour un refus, OSError si le fichier de clé est illisible.
+    Raises SecretError for a refusal, OSError if the key file is unreadable.
     """
 
-    def chiffrer(self, clair: bytes, cle_publique: Path) -> bytes: ...
+    def encrypt(self, plain: bytes, public_key: Path) -> bytes: ...
 
-    def dechiffrer(self, chiffre: bytes, cle_privee: Path, passphrase: bytes | None) -> bytes:
-        """Lève PassphraseRequise si la clé est protégée et que passphrase vaut None."""
+    def decrypt(self, cipher: bytes, private_key: Path, passphrase: bytes | None) -> bytes:
+        """Raises PassphraseRequired if the key is protected and passphrase is None."""
         ...
 
 
-class SourcePassphrase(Protocol):
-    def obtenir(self) -> bytes: ...
+class PassphraseSource(Protocol):
+    def get(self) -> bytes: ...
 
 
-class Environnement(Protocol):
-    def definir(self, nom: NomVariable, valeur: str) -> None: ...
+class Environment(Protocol):
+    def set(self, name: VariableName, value: str) -> None: ...

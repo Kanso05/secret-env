@@ -1,4 +1,4 @@
-"""Ligne de commande, exécutée dans le processus de test."""
+"""Command line, run inside the test process."""
 
 import base64
 import io
@@ -8,123 +8,123 @@ import sys
 
 import pytest
 
-from ssh_secret_env import __main__, chiffrer, dechiffrer
-from ssh_secret_env.adaptateurs.entrants import cli
+from ssh_secret_env import __main__, decrypt, encrypt
+from ssh_secret_env.adapters.inbound import cli
 
-ECHEC = {"posix": "false\n", "powershell": "throw 'secret-env : echec'\n"}
+FAILURE = {"posix": "false\n", "powershell": "throw 'secret-env: failed'\n"}
 
 
 @pytest.fixture
-def lancer(monkeypatch, capsys):
-    def _lancer(*arguments, entree: bytes | None = b"") -> tuple[int, str, str]:
-        """entree=None simule un clavier."""
+def launch(monkeypatch, capsys):
+    def _launch(*arguments, stdin: bytes | None = b"") -> tuple[int, str, str]:
+        """stdin=None simulates a keyboard."""
         monkeypatch.setattr(sys, "argv", ["secret-env", *map(str, arguments)])
-        monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(entree or b"")))
-        monkeypatch.setattr(sys.stdin, "isatty", lambda: entree is None)
+        monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(stdin or b"")))
+        monkeypatch.setattr(sys.stdin, "isatty", lambda: stdin is None)
         code = __main__.main()
         return code, *capsys.readouterr()
 
-    return _lancer
+    return _launch
 
 
-def valeur_exportee(sortie: str, shell: str, nom: str) -> str:
+def exported_value(output: str, shell: str, name: str) -> str:
     if shell == "posix":
-        mot_cle, affectation = shlex.split(sortie)
-        assert mot_cle == "export"
-        cle, _, valeur = affectation.partition("=")
-        assert cle == nom
-        return valeur
-    assert sortie.isascii()
-    assert sortie.count("\n") == 1
-    trouve = re.fullmatch(rf"\$env:{nom} = .*FromBase64String\('(.*)'\)\)\n", sortie)
-    return base64.b64decode(trouve[1]).decode()
+        keyword, assignment = shlex.split(output)
+        assert keyword == "export"
+        key, _, value = assignment.partition("=")
+        assert key == name
+        return value
+    assert output.isascii()
+    assert output.count("\n") == 1
+    found = re.fullmatch(rf"\$env:{name} = .*FromBase64String\('(.*)'\)\)\n", output)
+    return base64.b64decode(found[1]).decode()
 
 
 @pytest.mark.parametrize("shell", ["posix", "powershell"])
-def test_aller_retour(lancer, cles, fichier_passphrase, moteur, shell):
-    options = ("--shell", shell, "--moteur", moteur)
-    texte = "l'été ’“”\n2e ligne"
+def test_round_trip(launch, keys, passphrase_file, engine, shell):
+    options = ("--shell", shell, "--engine", engine)
+    text = "l'été ’“”\n2nd line"
 
-    code, sortie, _ = lancer("chiffrer", *options, "MDP", cles["ed25519"].publique, texte)
+    code, output, _ = launch("encrypt", *options, "MDP", keys["ed25519"].public, text)
     assert code == 0
-    valeur = valeur_exportee(sortie, shell, "MDP")
+    value = exported_value(output, shell, "MDP")
 
-    code, sortie, _ = lancer(
-        "dechiffrer",
+    code, output, _ = launch(
+        "decrypt",
         *options,
-        "--passphrase-fichier",
-        fichier_passphrase,
-        "CLAIR",
-        cles["ed25519"].privee,
-        valeur,
+        "--passphrase-file",
+        passphrase_file,
+        "PLAIN",
+        keys["ed25519"].private,
+        value,
     )
     assert code == 0
-    assert valeur_exportee(sortie, shell, "CLAIR") == texte
+    assert exported_value(output, shell, "PLAIN") == text
 
 
 @pytest.mark.parametrize(
-    ("entree", "attendu"),
+    ("stdin", "expected"),
     [(b"abc", "abc"), (b"abc\n", "abc"), (b"abc\r\n", "abc"), (b"abc\n\n", "abc\n")],
 )
-def test_entree_standard(lancer, cles, monkeypatch, entree, attendu):
-    recus = []
-    monkeypatch.setattr(cli.ServiceVariable, "chiffrer", lambda _, *recu: recus.append(recu[1]))
-    assert lancer("chiffrer", "MDP", cles["libre"].publique, entree=entree)[0] == 0
-    assert recus == [attendu]
+def test_standard_input(launch, keys, monkeypatch, stdin, expected):
+    received = []
+    monkeypatch.setattr(cli.VariableService, "encrypt", lambda _, *args: received.append(args[1]))
+    assert launch("encrypt", "MDP", keys["free"].public, stdin=stdin)[0] == 0
+    assert received == [expected]
 
 
-def test_saisie_masquee_si_aucun_texte(lancer, cles, monkeypatch):
-    monkeypatch.setattr(cli, "getpass", lambda invite: "saisi")
-    code, sortie, _ = lancer("chiffrer", "MDP", cles["libre"].publique, entree=None)
+def test_hidden_input_when_no_text(launch, keys, monkeypatch):
+    monkeypatch.setattr(cli, "getpass", lambda prompt: "typed")
+    code, output, _ = launch("encrypt", "MDP", keys["free"].public, stdin=None)
     assert code == 0
-    assert dechiffrer(valeur_exportee(sortie, "posix", "MDP"), cles["libre"].privee) == "saisi"
+    assert decrypt(exported_value(output, "posix", "MDP"), keys["free"].private) == "typed"
 
 
 @pytest.mark.parametrize("shell", ["posix", "powershell"])
 @pytest.mark.parametrize(
-    ("arguments", "entree", "message"),
+    ("arguments", "stdin", "message"),
     [
-        (("dechiffrer", "CLAIR", "libre", "zzz"), b"", "base64"),
-        (("dechiffrer", "CLAIR", "libre"), b"", "texte vide"),
-        (("chiffrer", "CLAIR", "libre.pub"), b"\xff", "UTF-8"),
-        (("chiffrer", "X;id", "libre.pub", "abc"), b"", "nom de variable invalide"),
-        (("chiffrer", "X", "absente.pub", "abc"), b"", "fichier introuvable"),
-        (("chiffrer", "X"), b"", "CLE_PUBLIQUE"),
+        (("decrypt", "PLAIN", "free", "zzz"), b"", "base64"),
+        (("decrypt", "PLAIN", "free"), b"", "empty text"),
+        (("encrypt", "PLAIN", "free.pub"), b"\xff", "UTF-8"),
+        (("encrypt", "X;id", "free.pub", "abc"), b"", "invalid variable name"),
+        (("encrypt", "X", "missing.pub", "abc"), b"", "file not found"),
+        (("encrypt", "X"), b"", "PUBLIC_KEY"),
     ],
 )
-def test_echec_transmis_au_shell(lancer, cles, monkeypatch, shell, arguments, entree, message):
-    monkeypatch.setattr(__main__, "SHELL_PAR_DEFAUT", shell)
-    monkeypatch.chdir(cles["libre"].privee.parent)
-    code, sortie, erreur = lancer(*arguments, entree=entree)
-    assert (code, sortie) == (1, ECHEC[shell])
-    assert erreur.startswith("secret-env : ")
-    assert message in erreur
+def test_failure_passed_to_the_shell(launch, keys, monkeypatch, shell, arguments, stdin, message):
+    monkeypatch.setattr(__main__, "DEFAULT_SHELL", shell)
+    monkeypatch.chdir(keys["free"].private.parent)
+    code, output, error = launch(*arguments, stdin=stdin)
+    assert (code, output) == (1, FAILURE[shell])
+    assert error.startswith("secret-env: ")
+    assert message in error
 
 
 @pytest.mark.parametrize(
     ("exception", "message"),
-    [(KeyboardInterrupt, "interrompu"), (RuntimeError, "Traceback")],
+    [(KeyboardInterrupt, "interrupted"), (RuntimeError, "Traceback")],
 )
-def test_interruption_et_imprevu(lancer, cles, monkeypatch, exception, message):
-    def echouer(_):
+def test_interruption_and_unexpected_error(launch, keys, monkeypatch, exception, message):
+    def fail(_):
         raise exception
 
-    monkeypatch.setattr(__main__, "creer_moteur", echouer)
-    code, sortie, erreur = lancer("chiffrer", "X", cles["libre"].publique, "abc")
-    assert (code, sortie) == (1, "false\n")
-    assert message in erreur
+    monkeypatch.setattr(__main__, "create_engine", fail)
+    code, output, error = launch("encrypt", "X", keys["free"].public, "abc")
+    assert (code, output) == (1, "false\n")
+    assert message in error
 
 
-def test_refus_sans_eval(lancer, cles, monkeypatch):
-    """Lancée directement dans un terminal, la commande n'affiche jamais le secret."""
+def test_refused_without_eval(launch, keys, monkeypatch):
+    """Run directly in a terminal, the command never prints the secret."""
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
-    valeur = chiffrer("secret", cles["libre"].publique)
-    code, sortie, erreur = lancer("dechiffrer", "X", cles["libre"].privee, valeur)
-    assert (code, sortie) == (1, "")
-    assert "eval" in erreur
+    value = encrypt("secret", keys["free"].public)
+    code, output, error = launch("decrypt", "X", keys["free"].private, value)
+    assert (code, output) == (1, "")
+    assert "eval" in error
 
 
-def test_aide(lancer):
-    with pytest.raises(SystemExit) as fin:
-        lancer("--help")
-    assert fin.value.code == 0
+def test_help(launch):
+    with pytest.raises(SystemExit) as end:
+        launch("--help")
+    assert end.value.code == 0

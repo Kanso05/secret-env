@@ -1,42 +1,42 @@
-"""Commande secret-env : compose le cœur pour un usage en ligne de commande."""
+"""The secret-env command: composes the core for command-line use."""
 
 import argparse
 import sys
 import traceback
 
-from .adaptateurs.entrants import cli
-from .adaptateurs.sortants.export_shell import EXPORTS, SHELL_PAR_DEFAUT
-from .adaptateurs.sortants.passphrase import PassphraseFichier, PassphraseTerminal
-from .application.ports import SourcePassphrase
-from .application.services import ServiceSecret, ServiceVariable
-from .composition import MOTEUR_PAR_DEFAUT, MOTEURS, creer_moteur
-from .domaine.modele import ErreurSecret
+from .adapters.inbound import cli
+from .adapters.outbound.export_shell import DEFAULT_SHELL, EXPORTS
+from .adapters.outbound.passphrase import FilePassphrase, TerminalPassphrase
+from .application.ports import PassphraseSource
+from .application.services import SecretService, VariableService
+from .composition import DEFAULT_ENGINE, ENGINES, create_engine
+from .domain.model import SecretError
 
 
 def main() -> int:
-    # Un « \r » final (Windows) serait pris dans la valeur par Git Bash.
+    # A trailing "\r" (Windows) would be taken into the value by Git Bash.
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")  # type: ignore[union-attr]
     export = None
     try:
-        args = cli.analyser(MOTEURS, MOTEUR_PAR_DEFAUT, tuple(EXPORTS), SHELL_PAR_DEFAUT)
+        args = cli.parse(ENGINES, DEFAULT_ENGINE, tuple(EXPORTS), DEFAULT_SHELL)
         export = EXPORTS[args.shell]()
-        export.verifier_sortie()
-        secrets = ServiceSecret(creer_moteur(args.moteur), _passphrase(args))
-        cli.executer(args, ServiceVariable(secrets, export))
+        export.check_output()
+        secrets = SecretService(create_engine(args.engine), _passphrase(args))
+        cli.run(args, VariableService(secrets, export))
         return 0
-    except (ErreurSecret, OSError) as erreur:
-        print(f"secret-env : {erreur}", file=sys.stderr)
+    except (SecretError, OSError) as error:
+        print(f"secret-env: {error}", file=sys.stderr)
     except KeyboardInterrupt:
-        print("\nsecret-env : interrompu", file=sys.stderr)
-    except Exception:  # noqa: BLE001 - imprévu : trace complète, puis échec signalé au shell
+        print("\nsecret-env: interrupted", file=sys.stderr)
+    except Exception:  # noqa: BLE001 - unexpected: full traceback, then failure signalled to the shell
         traceback.print_exc()
-    (export or EXPORTS[SHELL_PAR_DEFAUT]()).signaler_echec()
+    (export or EXPORTS[DEFAULT_SHELL]()).report_failure()
     return 1
 
 
-def _passphrase(args: argparse.Namespace) -> SourcePassphrase:
-    fichier = getattr(args, "passphrase_fichier", None)
-    return PassphraseFichier(fichier) if fichier else PassphraseTerminal()
+def _passphrase(args: argparse.Namespace) -> PassphraseSource:
+    file = getattr(args, "passphrase_file", None)
+    return FilePassphrase(file) if file else TerminalPassphrase()
 
 
 if __name__ == "__main__":

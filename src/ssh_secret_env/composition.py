@@ -1,29 +1,29 @@
-"""Choix du moteur, commun à l'API Python et à la ligne de commande."""
+"""Engine selection, shared by the Python API and the command line."""
 
-from .application.ports import Moteur
-from .domaine.modele import ErreurSecret
+from .application.ports import Engine
+from .domain.model import SecretError
 
-MOTEURS = ("pyrage", "pyage")
-# Contrat public : en changer rendrait illisibles les valeurs déjà chiffrées.
-MOTEUR_PAR_DEFAUT = "pyrage"
+ENGINES = ("pyrage", "pyage")
+# Public contract: changing it would make already encrypted values unreadable.
+DEFAULT_ENGINE = "pyrage"
 
 
-def creer_moteur(nom: str) -> Moteur:
-    if nom == "pyrage":
-        from .adaptateurs.sortants.moteur_pyrage import MoteurPyrage
+def create_engine(name: str) -> Engine:
+    if name == "pyrage":
+        from .adapters.outbound.engine_pyrage import PyrageEngine
 
-        return MoteurPyrage()
-    if nom == "pyage":
+        return PyrageEngine()
+    if name == "pyage":
         try:
-            from .adaptateurs.sortants.moteur_pyage import MoteurPyage
-        except ModuleNotFoundError as erreur:
-            raise ErreurSecret(
-                "moteur pyage absent : pip install 'ssh-secret-env[pyage]'"
-            ) from erreur
-        except ImportError as erreur:
-            # pyage importe des types que cryptography a dépréciés et pourra retirer.
-            raise ErreurSecret(
-                f"moteur pyage inutilisable avec les versions installées : {erreur}"
-            ) from erreur
-        return MoteurPyage()
-    raise ValueError(f"moteur inconnu : {nom!r} ; choix possibles : {', '.join(MOTEURS)}")
+            from .adapters.outbound.engine_pyage import PyageEngine
+        except ModuleNotFoundError as error:
+            raise SecretError(
+                "pyage engine missing: pip install 'ssh-secret-env[pyage]'"
+            ) from error
+        except ImportError as error:
+            # pyage imports types that cryptography has deprecated and may remove.
+            raise SecretError(
+                f"pyage engine unusable with the installed versions: {error}"
+            ) from error
+        return PyageEngine()
+    raise ValueError(f"unknown engine: {name!r}; choices: {', '.join(ENGINES)}")

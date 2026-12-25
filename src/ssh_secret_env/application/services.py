@@ -1,58 +1,58 @@
-"""Cas d'usage : transformer un texte, puis en alimenter une variable."""
+"""Use cases: transform a text, then feed a variable with it."""
 
 import base64
 import re
 from pathlib import Path
 
-from ..domaine.modele import ErreurSecret, NomVariable, PassphraseRequise, verifier_texte
-from .ports import Environnement, Moteur, SourcePassphrase
+from ..domain.model import PassphraseRequired, SecretError, VariableName, check_text
+from .ports import Engine, Environment, PassphraseSource
 
 
-class ServiceSecret:
-    """Chiffre un texte en une valeur base64 d'une seule ligne, et inversement."""
+class SecretService:
+    """Encrypts a text into a single-line base64 value, and the reverse."""
 
-    def __init__(self, moteur: Moteur, passphrase: SourcePassphrase) -> None:
-        self._moteur = moteur
+    def __init__(self, engine: Engine, passphrase: PassphraseSource) -> None:
+        self._engine = engine
         self._passphrase = passphrase
 
-    def chiffrer(self, texte: str, cle_publique: Path) -> str:
+    def encrypt(self, text: str, public_key: Path) -> str:
         try:
-            clair = verifier_texte(texte).encode()
+            plain = check_text(text).encode()
         except UnicodeEncodeError:
-            raise ErreurSecret("le texte n'est pas en UTF-8") from None
-        # Une seule ligne : utilisable aussi dans un fichier .env ou en CI.
-        return base64.b64encode(self._moteur.chiffrer(clair, cle_publique)).decode()
+            raise SecretError("the text is not valid UTF-8") from None
+        # A single line: also usable in a .env file or in CI.
+        return base64.b64encode(self._engine.encrypt(plain, public_key)).decode()
 
-    def dechiffrer(self, texte: str, cle_privee: Path) -> str:
-        chiffre = _decoder(verifier_texte(texte))
+    def decrypt(self, text: str, private_key: Path) -> str:
+        cipher = _decode(check_text(text))
         try:
-            clair = self._moteur.dechiffrer(chiffre, cle_privee, None)
-        except PassphraseRequise:
-            clair = self._moteur.dechiffrer(chiffre, cle_privee, self._passphrase.obtenir())
+            plain = self._engine.decrypt(cipher, private_key, None)
+        except PassphraseRequired:
+            plain = self._engine.decrypt(cipher, private_key, self._passphrase.get())
         try:
-            return verifier_texte(clair.decode())
+            return check_text(plain.decode())
         except UnicodeDecodeError:
-            raise ErreurSecret("le contenu déchiffré n'est pas en UTF-8") from None
+            raise SecretError("the decrypted content is not valid UTF-8") from None
 
 
-class ServiceVariable:
-    """Place le résultat dans une variable d'environnement."""
+class VariableService:
+    """Puts the result into an environment variable."""
 
-    def __init__(self, secrets: ServiceSecret, environnement: Environnement) -> None:
+    def __init__(self, secrets: SecretService, environment: Environment) -> None:
         self._secrets = secrets
-        self._environnement = environnement
+        self._environment = environment
 
-    def chiffrer(self, nom: NomVariable, texte: str, cle_publique: Path) -> None:
-        self._environnement.definir(nom, self._secrets.chiffrer(texte, cle_publique))
+    def encrypt(self, name: VariableName, text: str, public_key: Path) -> None:
+        self._environment.set(name, self._secrets.encrypt(text, public_key))
 
-    def dechiffrer(self, nom: NomVariable, texte: str, cle_privee: Path) -> None:
-        self._environnement.definir(nom, self._secrets.dechiffrer(texte, cle_privee))
+    def decrypt(self, name: VariableName, text: str, private_key: Path) -> None:
+        self._environment.set(name, self._secrets.decrypt(text, private_key))
 
 
-def _decoder(texte: str) -> bytes:
-    # Tolère aussi le format « -----BEGIN AGE ENCRYPTED FILE----- ».
-    compact = re.sub(r"-----[A-Z ]+-----|\s", "", texte)
+def _decode(text: str) -> bytes:
+    # Also tolerates the "-----BEGIN AGE ENCRYPTED FILE-----" format.
+    compact = re.sub(r"-----[A-Z ]+-----|\s", "", text)
     try:
         return base64.b64decode(compact, validate=True)
     except ValueError:
-        raise ErreurSecret("le texte à déchiffrer n'est pas en base64") from None
+        raise SecretError("the text to decrypt is not valid base64") from None

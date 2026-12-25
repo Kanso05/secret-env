@@ -1,4 +1,4 @@
-"""API publique de la librairie."""
+"""Public API of the library."""
 
 import base64
 
@@ -7,59 +7,59 @@ import pytest
 from conftest import PASSPHRASE
 
 import ssh_secret_env
-from ssh_secret_env import ErreurSecret, PassphraseRequise, chiffrer, dechiffrer
-from ssh_secret_env.composition import creer_moteur
+from ssh_secret_env import PassphraseRequired, SecretError, decrypt, encrypt
+from ssh_secret_env.composition import create_engine
 
 
-def test_noms_exportes():
+def test_exported_names():
     assert set(ssh_secret_env.__all__) == {
-        "ErreurSecret",
-        "PassphraseRequise",
-        "chiffrer",
-        "dechiffrer",
+        "PassphraseRequired",
+        "SecretError",
+        "decrypt",
+        "encrypt",
     }
 
 
-def test_moteur_par_defaut(cles):
-    """Contrat public : en changer rendrait illisibles les valeurs déjà chiffrées."""
-    valeur = chiffrer("secret", cles["libre"].publique)
-    assert dechiffrer(valeur, cles["libre"].privee, moteur="pyrage") == "secret"
-    with pytest.raises(ErreurSecret, match="autre moteur"):
-        dechiffrer(valeur, cles["libre"].privee, moteur="pyage")
+def test_default_engine(keys):
+    """Public contract: changing it would make already encrypted values unreadable."""
+    value = encrypt("secret", keys["free"].public)
+    assert decrypt(value, keys["free"].private, engine="pyrage") == "secret"
+    with pytest.raises(SecretError, match="another engine"):
+        decrypt(value, keys["free"].private, engine="pyage")
 
 
-@pytest.mark.parametrize("type_cle", ["ed25519", "rsa"])
-def test_aller_retour(cles, moteur, type_cle):
-    valeur = chiffrer("été 🔑\n2e ligne", cles[type_cle].publique, moteur=moteur)
-    assert valeur.isascii()
-    assert "\n" not in valeur
-    clair = dechiffrer(valeur, cles[type_cle].privee, passphrase=PASSPHRASE, moteur=moteur)
-    assert clair == "été 🔑\n2e ligne"
+@pytest.mark.parametrize("key_type", ["ed25519", "rsa"])
+def test_round_trip(keys, engine, key_type):
+    value = encrypt("été 🔑\n2nd line", keys[key_type].public, engine=engine)
+    assert value.isascii()
+    assert "\n" not in value
+    plain = decrypt(value, keys[key_type].private, passphrase=PASSPHRASE, engine=engine)
+    assert plain == "été 🔑\n2nd line"
 
 
-def test_passphrase_absente_ou_incorrecte(cles, moteur):
-    valeur = chiffrer("secret", cles["ed25519"].publique, moteur=moteur)
-    with pytest.raises(PassphraseRequise):
-        dechiffrer(valeur, cles["ed25519"].privee, moteur=moteur)
-    with pytest.raises(ErreurSecret, match="passphrase incorrecte"):
-        dechiffrer(valeur, cles["ed25519"].privee, passphrase="non", moteur=moteur)
+def test_missing_or_incorrect_passphrase(keys, engine):
+    value = encrypt("secret", keys["ed25519"].public, engine=engine)
+    with pytest.raises(PassphraseRequired):
+        decrypt(value, keys["ed25519"].private, engine=engine)
+    with pytest.raises(SecretError, match="incorrect passphrase"):
+        decrypt(value, keys["ed25519"].private, passphrase="no", engine=engine)
 
 
-def test_chemin_en_texte_avec_tilde(cles, moteur, monkeypatch):
+def test_text_path_with_tilde(keys, engine, monkeypatch):
     for variable in ("HOME", "USERPROFILE"):
-        monkeypatch.setenv(variable, str(cles["libre"].privee.parent))
-    valeur = chiffrer("secret", "~/libre.pub", moteur=moteur)
-    assert dechiffrer(valeur, "~/libre", moteur=moteur) == "secret"
+        monkeypatch.setenv(variable, str(keys["free"].private.parent))
+    value = encrypt("secret", "~/free.pub", engine=engine)
+    assert decrypt(value, "~/free", engine=engine) == "secret"
 
 
-def test_contenu_binaire_refuse(cles, moteur):
-    binaire = creer_moteur(moteur).chiffrer(b"\xff\xfe", cles["libre"].publique)
-    with pytest.raises(ErreurSecret, match="UTF-8"):
-        dechiffrer(base64.b64encode(binaire).decode(), cles["libre"].privee, moteur=moteur)
+def test_binary_content_rejected(keys, engine):
+    binary = create_engine(engine).encrypt(b"\xff\xfe", keys["free"].public)
+    with pytest.raises(SecretError, match="UTF-8"):
+        decrypt(base64.b64encode(binary).decode(), keys["free"].private, engine=engine)
 
 
-def test_format_blinde_accepte(cles):
-    destinataire = pyrage.ssh.Recipient.from_str(cles["libre"].publique.read_text())
-    blinde = pyrage.encrypt(b"secret", [destinataire], armored=True).decode()
-    assert blinde.startswith("-----BEGIN AGE ENCRYPTED FILE-----")
-    assert dechiffrer(blinde, cles["libre"].privee) == "secret"
+def test_armored_format_accepted(keys):
+    recipient = pyrage.ssh.Recipient.from_str(keys["free"].public.read_text())
+    armored = pyrage.encrypt(b"secret", [recipient], armored=True).decode()
+    assert armored.startswith("-----BEGIN AGE ENCRYPTED FILE-----")
+    assert decrypt(armored, keys["free"].private) == "secret"

@@ -1,4 +1,4 @@
-"""Paires de clés SSH générées à la volée."""
+"""SSH key pairs generated on the fly."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,49 +13,49 @@ from cryptography.hazmat.primitives.serialization import (
     PublicFormat,
 )
 
-PASSPHRASE = "phrase de passe é"
+PASSPHRASE = "passphrase é"
 
 
 @dataclass(frozen=True)
-class Paire:
-    publique: Path
-    privee: Path
+class Pair:
+    public: Path
+    private: Path
 
 
 @pytest.fixture(scope="session")
-def cles(tmp_path_factory) -> dict[str, Paire]:
-    """Toutes les clés sont protégées par PASSPHRASE, sauf « libre »."""
-    dossier = tmp_path_factory.mktemp("cles")
-    protegee = BestAvailableEncryption(PASSPHRASE.encode())
-    modeles = {
-        "ed25519": (ed25519.Ed25519PrivateKey.generate(), PrivateFormat.OpenSSH, protegee),
-        "rsa": (rsa.generate_private_key(65537, 3072), PrivateFormat.OpenSSH, protegee),
+def keys(tmp_path_factory) -> dict[str, Pair]:
+    """Every key is protected by PASSPHRASE, except "free"."""
+    directory = tmp_path_factory.mktemp("keys")
+    protected = BestAvailableEncryption(PASSPHRASE.encode())
+    models = {
+        "ed25519": (ed25519.Ed25519PrivateKey.generate(), PrivateFormat.OpenSSH, protected),
+        "rsa": (rsa.generate_private_key(65537, 3072), PrivateFormat.OpenSSH, protected),
         "rsa_pem": (
             rsa.generate_private_key(65537, 2048),
             PrivateFormat.TraditionalOpenSSL,
-            protegee,
+            protected,
         ),
-        "libre": (ed25519.Ed25519PrivateKey.generate(), PrivateFormat.OpenSSH, NoEncryption()),
-        "ecdsa": (ec.generate_private_key(ec.SECP256R1()), PrivateFormat.OpenSSH, protegee),
+        "free": (ed25519.Ed25519PrivateKey.generate(), PrivateFormat.OpenSSH, NoEncryption()),
+        "ecdsa": (ec.generate_private_key(ec.SECP256R1()), PrivateFormat.OpenSSH, protected),
     }
-    paires = {}
-    for nom, (cle, format_prive, protection) in modeles.items():
-        paire = Paire(dossier / f"{nom}.pub", dossier / nom)
-        paire.privee.write_bytes(cle.private_bytes(Encoding.PEM, format_prive, protection))
-        paire.publique.write_bytes(
-            cle.public_key().public_bytes(Encoding.OpenSSH, PublicFormat.OpenSSH) + b" test\n"
+    pairs = {}
+    for name, (key, private_format, protection) in models.items():
+        pair = Pair(directory / f"{name}.pub", directory / name)
+        pair.private.write_bytes(key.private_bytes(Encoding.PEM, private_format, protection))
+        pair.public.write_bytes(
+            key.public_key().public_bytes(Encoding.OpenSSH, PublicFormat.OpenSSH) + b" test\n"
         )
-        paires[nom] = paire
-    return paires
+        pairs[name] = pair
+    return pairs
 
 
 @pytest.fixture
-def fichier_passphrase(tmp_path) -> Path:
-    fichier = tmp_path / "passphrase"
-    fichier.write_text(PASSPHRASE + "\n", encoding="utf-8")
-    return fichier
+def passphrase_file(tmp_path) -> Path:
+    file = tmp_path / "passphrase"
+    file.write_text(PASSPHRASE + "\n", encoding="utf-8")
+    return file
 
 
 @pytest.fixture(params=["pyrage", "pyage"])
-def moteur(request) -> str:
+def engine(request) -> str:
     return request.param

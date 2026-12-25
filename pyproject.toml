@@ -5,18 +5,18 @@ build-backend = "hatchling.build"
 [project]
 name = "ssh-secret-env"
 version = "0.1.0"
-description = "Chiffre et déchiffre des secrets et des variables d'environnement avec une clé SSH"
+description = "Encrypts and decrypts secrets and environment variables with an SSH key"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
-keywords = ["ssh", "secret", "chiffrement", "encryption", "age", "environment-variables"]
+keywords = ["ssh", "secret", "encryption", "age", "environment-variables"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Intended Audience :: System Administrators",
-    "Natural Language :: French",
+    "Natural Language :: English",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
@@ -31,7 +31,7 @@ classifiers = [
 dependencies = ["pyrage>=1.4", "cryptography[ssh]"]
 
 [project.optional-dependencies]
-# Borné à 0.5.x : le format de pyage pour Ed25519 n'est pas standard et pourrait changer.
+# Capped at 0.5.x: pyage's Ed25519 format is non-standard and could change.
 pyage = ["age~=0.5.1"]
 dev = ["ssh-secret-env[pyage]", "pytest>=8", "pytest-cov>=7", "ruff", "vulture"]
 
@@ -44,7 +44,7 @@ testpaths = ["tests"]
 [tool.coverage.run]
 source_pkgs = ["ssh_secret_env"]
 branch = true
-patch = ["subprocess"]  # mesure aussi les tests lancés dans un vrai shell
+patch = ["subprocess"]  # also measures the tests run in a real shell
 
 [tool.coverage.report]
 show_missing = true
@@ -58,11 +58,11 @@ line-length = 100
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RUF", "BLE"]
 
 [tool.ruff.lint.per-file-ignores]
-# Guillemets typographiques voulus : ils servent de cas de test.
+# Typographic quotes are intentional: they serve as test cases.
 "tests/*" = ["RUF001"]
 
 [tool.vulture]
 paths = ["src"]
 min_confidence = 60
-# Surcharge appelée par argparse.
+# Override called by argparse.
 ignore_names = ["error"]

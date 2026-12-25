@@ -1,36 +1,34 @@
-"""API Python : compose le cœur pour un usage en librairie."""
+"""Python API: composes the core for use as a library."""
 
 import os
 from pathlib import Path
 
-from .adaptateurs.sortants.passphrase import PassphraseFournie
-from .application.services import ServiceSecret
-from .composition import MOTEUR_PAR_DEFAUT, creer_moteur
+from .adapters.outbound.passphrase import SuppliedPassphrase
+from .application.services import SecretService
+from .composition import DEFAULT_ENGINE, create_engine
 
 
-def chiffrer(
-    texte: str, cle_publique: str | os.PathLike[str], *, moteur: str = MOTEUR_PAR_DEFAUT
-) -> str:
-    """Chiffre un texte avec une clé publique SSH, Ed25519 ou RSA.
+def encrypt(text: str, public_key: str | os.PathLike[str], *, engine: str = DEFAULT_ENGINE) -> str:
+    """Encrypts a text with an SSH public key, Ed25519 or RSA.
 
-    Rend une valeur base64 sur une seule ligne. Lève ErreurSecret si le texte ou la clé
-    est refusé, OSError si le fichier de clé est illisible.
+    Returns a single-line base64 value. Raises SecretError if the text or the key is
+    rejected, OSError if the key file is unreadable.
     """
-    service = ServiceSecret(creer_moteur(moteur), PassphraseFournie(None))
-    return service.chiffrer(texte, Path(cle_publique).expanduser())
+    service = SecretService(create_engine(engine), SuppliedPassphrase(None))
+    return service.encrypt(text, Path(public_key).expanduser())
 
 
-def dechiffrer(
-    texte: str,
-    cle_privee: str | os.PathLike[str],
+def decrypt(
+    text: str,
+    private_key: str | os.PathLike[str],
     *,
     passphrase: str | None = None,
-    moteur: str = MOTEUR_PAR_DEFAUT,
+    engine: str = DEFAULT_ENGINE,
 ) -> str:
-    """Déchiffre une valeur rendue par chiffrer, avec la clé privée correspondante.
+    """Decrypts a value returned by encrypt, with the matching private key.
 
-    Lève PassphraseRequise si la clé est protégée et que la passphrase manque,
-    ErreurSecret pour tout autre refus, OSError si le fichier de clé est illisible.
+    Raises PassphraseRequired if the key is protected and the passphrase is missing,
+    SecretError for any other refusal, OSError if the key file is unreadable.
     """
-    service = ServiceSecret(creer_moteur(moteur), PassphraseFournie(passphrase))
-    return service.dechiffrer(texte, Path(cle_privee).expanduser())
+    service = SecretService(create_engine(engine), SuppliedPassphrase(passphrase))
+    return service.decrypt(text, Path(private_key).expanduser())

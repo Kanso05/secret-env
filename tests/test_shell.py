@@ -1,4 +1,4 @@
-"""De bout en bout : la variable est réellement alimentée dans le shell appelant."""
+"""End to end: the variable is really set in the calling shell."""
 
 import os
 import shutil
@@ -7,12 +7,12 @@ import sys
 
 import pytest
 
-PIEGES = 'l\'été à 5$ "ok" `id` $(id) \\ ’“”\n2e ligne'
+TRAPS = 'l\'été à 5$ "ok" `id` $(id) \\ ’“”\n2nd line'
 
 
-def lancer(shell: str, script: str, **variables: object) -> subprocess.CompletedProcess:
+def launch(shell: str, script: str, **variables: object) -> subprocess.CompletedProcess:
     if not (executable := shutil.which(shell)):
-        pytest.skip(f"{shell} absent")
+        pytest.skip(f"{shell} not found")
     options = ["-NoProfile", "-Command"] if shell == "pwsh" else ["-c"]
     return subprocess.run(
         [executable, *options, script],
@@ -25,52 +25,52 @@ def lancer(shell: str, script: str, **variables: object) -> subprocess.Completed
     )
 
 
-@pytest.mark.skipif(os.name == "nt", reason="shell POSIX requis")
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shell required")
 @pytest.mark.parametrize("shell", ["sh", "bash", "zsh"])
-def test_posix(shell, moteur, cles, fichier_passphrase):
-    resultat = lancer(
+def test_posix(shell, engine, keys, passphrase_file):
+    result = launch(
         shell,
         """
-        eval "$("$PY" -m ssh_secret_env chiffrer --moteur $MOTEUR MDP "$PUB" "$TEXTE")" &&
-        eval "$(printf '%s\\n' "$MDP" | "$PY" -m ssh_secret_env dechiffrer \
-            --moteur $MOTEUR --passphrase-fichier "$PP" CLAIR "$PRIV")" &&
-        printenv CLAIR
+        eval "$("$PY" -m ssh_secret_env encrypt --engine $ENGINE MDP "$PUB" "$TEXTE")" &&
+        eval "$(printf '%s\\n' "$MDP" | "$PY" -m ssh_secret_env decrypt \
+            --engine $ENGINE --passphrase-file "$PP" PLAIN "$PRIV")" &&
+        printenv PLAIN
         """,
-        MOTEUR=moteur,
-        PUB=cles["ed25519"].publique,
-        PRIV=cles["ed25519"].privee,
-        PP=fichier_passphrase,
-        TEXTE=PIEGES,
+        ENGINE=engine,
+        PUB=keys["ed25519"].public,
+        PRIV=keys["ed25519"].private,
+        PP=passphrase_file,
+        TEXTE=TRAPS,
     )
-    assert (resultat.returncode, resultat.stderr) == (0, "")
-    assert resultat.stdout == PIEGES + "\n"
+    assert (result.returncode, result.stderr) == (0, "")
+    assert result.stdout == TRAPS + "\n"
 
 
-def test_powershell(moteur, cles, fichier_passphrase):
-    resultat = lancer(
+def test_powershell(engine, keys, passphrase_file):
+    result = launch(
         "pwsh",
         """
-        $o = '--shell', 'powershell', '--moteur', $env:MOTEUR
-        $env:TEXTE | & $env:PY -m ssh_secret_env chiffrer @o MDP $env:PUB | Invoke-Expression
-        & $env:PY -m ssh_secret_env dechiffrer @o --passphrase-fichier $env:PP `
-            CLAIR $env:PRIV $env:MDP | Invoke-Expression
-        if ($env:CLAIR -cne $env:TEXTE) { exit 1 }
+        $o = '--shell', 'powershell', '--engine', $env:ENGINE
+        $env:TEXTE | & $env:PY -m ssh_secret_env encrypt @o MDP $env:PUB | Invoke-Expression
+        & $env:PY -m ssh_secret_env decrypt @o --passphrase-file $env:PP `
+            PLAIN $env:PRIV $env:MDP | Invoke-Expression
+        if ($env:PLAIN -cne $env:TEXTE) { exit 1 }
         """,
-        MOTEUR=moteur,
-        PUB=cles["rsa"].publique,
-        PRIV=cles["rsa"].privee,
-        PP=fichier_passphrase,
-        TEXTE=PIEGES,
+        ENGINE=engine,
+        PUB=keys["rsa"].public,
+        PRIV=keys["rsa"].private,
+        PP=passphrase_file,
+        TEXTE=TRAPS,
     )
-    assert (resultat.returncode, resultat.stderr) == (0, "")
+    assert (result.returncode, result.stderr) == (0, "")
 
 
-@pytest.mark.skipif(os.name == "nt", reason="shell POSIX requis")
-def test_echec_visible_et_variable_inchangee(cles):
-    resultat = lancer(
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shell required")
+def test_visible_failure_and_variable_unchanged(keys):
+    result = launch(
         "bash",
-        'CLAIR=avant; eval "$("$PY" -m ssh_secret_env dechiffrer CLAIR "$PRIV" zzz)"; '
-        'echo "$? $CLAIR"',
-        PRIV=cles["libre"].privee,
+        'PLAIN=before; eval "$("$PY" -m ssh_secret_env decrypt PLAIN "$PRIV" zzz)"; '
+        'echo "$? $PLAIN"',
+        PRIV=keys["free"].private,
     )
-    assert resultat.stdout == "1 avant\n"
+    assert result.stdout == "1 before\n"

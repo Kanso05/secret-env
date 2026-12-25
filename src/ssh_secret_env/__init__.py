@@ -1,6 +1,6 @@
-"""Chiffre et déchiffre des secrets avec une paire de clés SSH."""
+"""Encrypts and decrypts secrets with an SSH key pair."""
 
-from .api import chiffrer, dechiffrer
-from .domaine.modele import ErreurSecret, PassphraseRequise
+from .api import decrypt, encrypt
+from .domain.model import PassphraseRequired, SecretError
 
-__all__ = ["ErreurSecret", "PassphraseRequise", "chiffrer", "dechiffrer"]
+__all__ = ["PassphraseRequired", "SecretError", "decrypt", "encrypt"]
