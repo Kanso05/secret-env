@@ -244,7 +244,10 @@ def _read_text(argument: str | None) -> str:
     if argument is not None:
         return argument
     if sys.stdin.isatty():
-        return getpass("Text (hidden input): ")
+        text = _ask_secret("Text (hidden input): ")
+        if _ask_secret("Confirm the text: ") != text:
+            raise SecretError("the two entries differ")
+        return text
     return _read_stdin()
 
 

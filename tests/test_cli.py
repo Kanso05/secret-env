@@ -80,6 +80,15 @@ def test_hidden_input_when_no_text(launch, keys, monkeypatch):
     assert decrypt(exported_value(output, "posix", "MDP"), keys["free"].private) == "typed"
 
 
+def test_hidden_input_must_be_confirmed(launch, keys, monkeypatch):
+    answers = iter(["one", "two"])
+    monkeypatch.setattr(cli, "getpass", lambda prompt: next(answers))
+    monkeypatch.setattr(cli.VariableService, "encrypt", lambda *_: pytest.fail("must not encrypt"))
+    code, output, error = launch("encrypt", "MDP", keys["free"].public, stdin=None)
+    assert "export" not in output
+    assert "the two entries differ" in error
+
+
 @pytest.mark.parametrize("shell", ["posix", "powershell"])
 @pytest.mark.parametrize(
     ("arguments", "stdin", "message"),
