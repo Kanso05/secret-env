@@ -169,9 +169,7 @@ def run_dotenv(args: argparse.Namespace, service: DotenvService) -> None:
     else:
         raise SecretError("--name is required when the secret is read from standard input")
     if interactive:
-        text = _ask_secret("Secret to encrypt (hidden input): ")
-        if _ask_secret("Confirm the secret: ") != text:
-            raise SecretError("the two entries differ")
+        text = _ask_confirmed("Secret to encrypt (hidden input): ", "Confirm the secret: ")
     else:
         text = _read_stdin()
     if not args.update:
@@ -228,6 +226,14 @@ def _ask_secret(prompt: str) -> str:
             raise SecretError("a terminal is needed to type the secret without echo") from None
 
 
+def _ask_confirmed(prompt: str, confirmation: str) -> str:
+    """A secret typed twice: nothing is encrypted unless both entries are identical."""
+    secret = _ask_secret(prompt)
+    if _ask_secret(confirmation) != secret:
+        raise SecretError("the two entries differ")
+    return secret
+
+
 def _ask(prompt: str) -> str:
     # Prompts go to standard error: standard output carries only the .env line.
     print(prompt, end="", file=sys.stderr, flush=True)
@@ -259,10 +265,7 @@ def _read_text(argument: str | None) -> str:
     if argument is not None:
         return argument
     if sys.stdin.isatty():
-        text = _ask_secret("Text (hidden input): ")
-        if _ask_secret("Confirm the text: ") != text:
-            raise SecretError("the two entries differ")
-        return text
+        return _ask_confirmed("Text (hidden input): ", "Confirm the text: ")
     return _read_stdin()
 
 

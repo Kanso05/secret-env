@@ -83,7 +83,7 @@ def test_in_a_terminal(keys):
 
 
 @pytest.fixture
-def keystore(monkeypatch):
+def keystore():
     """An in-memory keystore standing in for the system one."""
     keyring = pytest.importorskip("keyring")
     from keyring.backend import KeyringBackend
