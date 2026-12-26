@@ -1,7 +1,8 @@
 name: Release
 
 # Push a tag such as v0.1.0 to publish a GitHub release with the pip packages
-# and the standalone archives (Windows, Linux, macOS).
+# and the standalone archives (Windows, Linux, macOS). Only vX.Y.Z tags go to PyPI; other tags
+# (v0.3.0rc1...) make a GitHub pre-release.
 on:
   push:
     tags: ["v*"]
@@ -93,6 +94,8 @@ jobs:
   release:
     name: GitHub release
     needs: [ci, windows-smoke, unix-smoke]
+    outputs:
+      stable: ${{ steps.kind.outputs.stable }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -107,6 +110,16 @@ jobs:
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "Tag $GITHUB_REF_NAME does not match pyproject.toml version $version" >&2
             exit 1
+          fi
+      # vX.Y.Z is a stable release. Anything else (v0.3.0rc1...) is a pre-release: published on
+      # GitHub, marked as such, and never sent to PyPI.
+      - name: Stable release or pre-release
+        id: kind
+        run: |
+          if [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "stable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "stable=false" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/download-artifact@v4
         with:
@@ -123,11 +136,15 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* archives/* --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          flags=(--title "$GITHUB_REF_NAME" --generate-notes)
+          [ "${{ steps.kind.outputs.stable }}" = true ] || flags+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" dist/* archives/* "${flags[@]}"
 
   pypi:
     name: Publish to PyPI
     needs: release
+    if: needs.release.outputs.stable == 'true'
     runs-on: ubuntu-latest
     environment:
       name: pypi

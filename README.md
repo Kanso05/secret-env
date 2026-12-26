@@ -252,7 +252,7 @@ Pushing a version tag runs the tests, builds the wheel, the sdist and the standa
 git tag v0.2.9 && git push origin v0.2.9
 ```
 
-The tag must match the version in `pyproject.toml`. Once the release is created, the same packages are published to PyPI, so `pip install ssh-secret-env` gets the new version. A release can also be installed directly:
+The tag must match the version in `pyproject.toml`. A tag that is not of the form `vX.Y.Z` (for example `v0.3.0rc1`, version `0.3.0rc1`) creates a GitHub pre-release and is never sent to PyPI: use it to test the release. Otherwise, once the release is created, the same packages are published to PyPI, so `pip install ssh-secret-env` gets the new version. A release can also be installed directly:
 
 ```bash
 pip install https://github.com/Kanso05/secret-env/releases/download/v0.2.9/ssh_secret_env-0.2.9-py3-none-any.whl
