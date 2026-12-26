@@ -102,8 +102,50 @@ On Alpine or a BSD, `pyrage` has no prebuilt binary: `pip` compiles it and needs
 python python_example.py
 ```
 
+## Typing the secret to encrypt
+
+The scripts ask for the secret with a hidden prompt. To do the same by hand, give `secret-env encrypt` no text:
+
+```bash
+eval "$(secret-env encrypt MDP ~/.ssh/id_ed25519_secret_env.pub)"   # Text (hidden input):
+```
+
+To write the encrypted value straight into a `.env` file, let `secret-env dotenv` list the keys of a directory and ask for the name and the secret:
+
+```bash
+secret-env dotenv ~/.ssh >> .env
+```
+
+In a script, give the secret on standard input and the choices as options:
+
+```bash
+printf '%s\n' "$secret" | secret-env dotenv ~/.ssh --key id_ed25519_secret_env.pub --name MDP >> .env
+```
+
+See the [README](../README.md#typing-the-text-to-encrypt) for the other ways to give the text.
+
+## One value per server
+
+When each server has its own key and its own secret, add one entry per server to the same variable:
+
+```bash
+secret-env dotenv ~/keys --key prod.pub --name DB --update .env
+secret-env dotenv ~/keys --key staging.pub --name DB --update .env
+```
+
+Each server then runs the same `secret-env decrypt` with its own private key and gets its own value. See the [README](../README.md#one-value-per-server).
+
+## Encrypting a file
+
+```bash
+secret-env encrypt-file notes.txt ~/.ssh/id_ed25519_secret_env.pub        # writes notes.txt.b64
+base64 -d notes.txt.b64 | age -d -i ~/.ssh/id_ed25519_secret_env > notes.txt
+```
+
+See the [README](../README.md#encrypting-a-file) for the options.
+
 ## Notes
 
 - The scripts pass the secret through standard input (or the pipeline), not as an argument: an argument stays visible in the history and in `ps`.
 - If the private key is protected, the passphrase is asked for on the terminal at decryption time. Without a terminal (cron, CI), see `--passphrase-file` in the [README](../README.md#from-the-shell).
-- `bash.sh`, `ksh.ksh` and `python_example.py` were run with an Ed25519 key on Linux. `powershell.ps1` and the commands for Windows, macOS and Unix have not been tested. `ksh.ksh` was not run in a real ksh either: it was only run with `sh` (dash), since it uses POSIX syntax only.
+- `bash.sh`, `ksh.ksh`, `python_example.py` and `powershell.ps1` (PowerShell 7.7.1) were run with an Ed25519 key on Linux. Windows, macOS and Unix, including the key generation commands for them, have not been tested. `ksh.ksh` was not run in a real ksh either: it was only run with `sh` (dash), since it uses POSIX syntax only.

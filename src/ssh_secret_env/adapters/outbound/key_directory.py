@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from ...domain.keys import PublicKey, parse_public_key
+from ...domain.keys import PublicKey, parse_public_key, private_key_id
 
 
 class KeyDirectory:
@@ -18,6 +18,12 @@ class KeyDirectory:
             except (OSError, UnicodeDecodeError):
                 continue  # unreadable files are skipped, not fatal
         return keys
+
+    def private_key_id(self, private_key: Path) -> str | None:
+        try:
+            return private_key_id(private_key.read_text(encoding="utf-8"))
+        except UnicodeDecodeError:
+            return None
 
 
 def _read(file: Path) -> list[PublicKey]:

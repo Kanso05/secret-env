@@ -5,6 +5,7 @@ import sys
 import traceback
 
 from .adapters.inbound import cli
+from .adapters.outbound.env_file import EnvFile
 from .adapters.outbound.export_shell import DEFAULT_SHELL, EXPORTS
 from .adapters.outbound.key_directory import KeyDirectory
 from .adapters.outbound.passphrase import FilePassphrase, SuppliedPassphrase, TerminalPassphrase
@@ -18,17 +19,22 @@ def main() -> int:
     # A trailing "\r" (Windows) would be taken into the value by Git Bash.
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")  # type: ignore[union-attr]
     export = None
-    # With dotenv, standard output carries only the .env line: no failure instruction.
-    dotenv = sys.argv[1:2] == ["dotenv"]
+    # These commands are not evaluated by a shell: no failure instruction on standard output.
+    quiet = sys.argv[1:2] in (["dotenv"], ["encrypt-file"])
     try:
         args = cli.parse(ENGINES, DEFAULT_ENGINE, tuple(EXPORTS), DEFAULT_SHELL)
-        if dotenv:
-            secrets = SecretService(create_engine(args.engine), SuppliedPassphrase(None))
-            cli.run_dotenv(args, DotenvService(secrets, KeyDirectory()))
+        if quiet:
+            secrets = SecretService(
+                create_engine(args.engine), SuppliedPassphrase(None), KeyDirectory()
+            )
+            if args.action == "dotenv":
+                cli.run_dotenv(args, DotenvService(secrets, KeyDirectory(), EnvFile()))
+            else:
+                cli.run_encrypt_file(args, secrets)
             return 0
         export = EXPORTS[args.shell]()
         export.check_output()
-        secrets = SecretService(create_engine(args.engine), _passphrase(args))
+        secrets = SecretService(create_engine(args.engine), _passphrase(args), KeyDirectory())
         cli.run(args, VariableService(secrets, export))
         return 0
     except (SecretError, OSError) as error:
@@ -37,7 +43,7 @@ def main() -> int:
         print("\nsecret-env: interrupted", file=sys.stderr)
     except Exception:  # noqa: BLE001 - unexpected: full traceback, then failure signalled to the shell
         traceback.print_exc()
-    if not dotenv:
+    if not quiet:
         (export or EXPORTS[DEFAULT_SHELL]()).report_failure()
     return 1
 

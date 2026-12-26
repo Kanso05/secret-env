@@ -27,6 +27,20 @@ class PassphraseSource(Protocol):
 class KeyCatalog(Protocol):
     def find(self, location: Path) -> list[PublicKey]: ...
 
+    def private_key_id(self, private_key: Path) -> str | None:
+        """The key_id of the pair behind a private key, if it can be read without a passphrase."""
+        ...
+
+
+class EnvFiles(Protocol):
+    def get(self, path: Path, name: VariableName) -> str | None:
+        """The value of a variable in a .env file; None if the file or the variable is missing."""
+        ...
+
+    def set(self, path: Path, name: VariableName, value: str) -> None:
+        """Creates or replaces the variable, leaving every other line untouched."""
+        ...
+
 
 class Environment(Protocol):
     def set(self, name: VariableName, value: str) -> None: ...

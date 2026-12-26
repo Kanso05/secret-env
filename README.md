@@ -58,9 +58,34 @@ secret-env decrypt --shell powershell MDP_PLAIN ~/.ssh/id_ed25519 $env:MDP | Inv
 - **A decrypted variable** is passed to every process launched afterwards: `unset` it after use.
 - **Windows** has not been tested. `powershell` is the default value of `--shell` there; Git Bash needs `--shell posix`.
 
+### Typing the text to encrypt
+
+`encrypt` gets the text to encrypt in one of three ways, in this order:
+
+| How | Command | Good for |
+|---|---|---|
+| Typed, hidden | `eval "$(secret-env encrypt MDP ~/.ssh/id_ed25519.pub)"` | a secret you type yourself |
+| Standard input | `printf '%s\n' "$secret" \| secret-env encrypt MDP ~/.ssh/id_ed25519.pub` | scripts, files, password managers |
+| Argument | `secret-env encrypt MDP ~/.ssh/id_ed25519.pub 'my secret'` | quick tests only |
+
+To type the secret, give no text and run the command from a terminal. A `Text (hidden input):` prompt appears, and nothing you type is echoed or stored in the shell history. Press Enter to validate. Unlike `dotenv`, it does not ask for a confirmation, so retype carefully, or check the result with `decrypt`.
+
+```console
+$ eval "$(secret-env encrypt MDP ~/.ssh/id_ed25519.pub)"
+Text (hidden input):
+$ echo "$MDP"
+YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHNzaC1lZDI1NTE5IEwyT05EdyBJ...
+```
+
+The prompt appears even inside `$(...)`, because it is read from the terminal and not from standard input. Without a terminal (cron, CI), use standard input.
+
+The text must be non-empty UTF-8 without a null byte. It can span several lines, and a single trailing newline is removed. The variable then holds the encrypted value in base64 on a single line.
+
+To append the result to a `.env` file instead of setting a variable, use `dotenv`, below.
+
 ### Adding a line to a `.env` file
 
-`secret-env dotenv` takes a location holding public keys: either a directory of `.pub` files (one key per file), or a single public key file. It lists the Ed25519 and RSA keys it finds with their fingerprint, asks which one to use (no question if there is only one), asks for the secret without echo, twice, and prints the `.env` line:
+`secret-env dotenv` takes a location holding public keys: either a directory of `.pub` files (one key per file), or a single public key file. On a terminal, it lists the Ed25519 and RSA keys it finds with their fingerprint, asks which one to use (no question if there is only one), asks for the variable name, asks for the secret without echo, twice, and prints the `.env` line:
 
 ```console
 $ secret-env dotenv ~/.ssh >> .env
@@ -73,6 +98,77 @@ Confirm the secret:
 ```
 
 The line appended to `.env` is `MDP=<value>`, where the value is the encrypted secret in base64 on a single line, with no quote needed. The menu and the questions go to standard error, so only the line reaches `>> .env`; on an error, nothing is written. `--name MDP` skips the variable name question and `--engine` selects the engine. To read the value back, use `secret-env decrypt` or `decrypt()` with the private key.
+
+`--key` picks the public key without the menu: its number in the list, its file name or its fingerprint. `--name` and `--key` also skip the matching questions on a terminal.
+
+#### From a script
+
+Without a terminal, nothing can be asked, so the secret is read from standard input, like `encrypt` does (a single trailing newline is removed, no confirmation). `--name` is then required, and so is `--key` if the location holds several keys:
+
+```bash
+printf '%s\n' "$secret" | secret-env dotenv ~/.ssh --key id_ed25519.pub --name MDP >> .env
+secret-env dotenv ~/.ssh/id_ed25519.pub --name MDP < secret.txt >> .env
+```
+
+```powershell
+$secret | secret-env dotenv ~/.ssh --key id_ed25519.pub --name MDP | Add-Content .env
+```
+
+On an error nothing is written to standard output, so `>> .env` is left untouched. In PowerShell 5.1, `>>` writes UTF-16 and a piped text is not UTF-8: use PowerShell 7 and `Add-Content`.
+
+### One value per server
+
+To keep secrets in a git repository, encrypt them with the **public** keys, and let each server decrypt with its own **private** key. When servers need different values (a database password for production, another for staging), the variable holds a table with one value per key:
+
+```
+DB=TJt59PtgtJOBgOIXm26MJmt6OQQ:YWdlLWVuY3J5…,/YyLWtBmd1Y7Tw4vhFG+78ZVjeg:YWdlLWVuY3J5…
+```
+
+Each entry is `ID:VALUE`, separated by commas. `VALUE` is the usual base64 value. `ID` identifies the key pair: the SHA-1 of the public key, in base64 without padding, which is what `ssh-keygen -E sha1 -lf id_ed25519.pub` prints after `SHA1:`. The line needs no quote in a `.env`, in a Docker `--env-file` or in a shell.
+
+**Adding a server.** Run `dotenv --update` once per server, with that server's public key and its own secret. It adds the entry to the variable of the `.env` file, or replaces it if that key already has one, and leaves the other entries and lines untouched:
+
+```bash
+secret-env dotenv keys/ --key prod.pub    --name DB --update .env      # asks for the prod secret
+secret-env dotenv keys/ --key staging.pub --name DB --update .env      # then the staging one
+printf '%s\n' "$secret" | secret-env dotenv keys/ --key prod.pub --name DB --update .env  # in a script
+```
+
+The other servers' values cannot be rebuilt without their secrets, which is why the table is edited in place rather than regenerated. If `DB` already holds a single value (not a table), `--update` refuses to replace it unless you add `--force`. The file is written atomically, keeps its permissions (a new file is created with mode `600`), and nothing is written to standard output.
+
+**On the server**, nothing changes: `decrypt` reads the identifier from the private key and picks the matching value, without asking for the passphrase to do so (an OpenSSH private key stores its public part in clear):
+
+```bash
+eval "$(secret-env decrypt DB_PASSWORD ~/.ssh/id_ed25519 "$DB")"
+```
+
+```python
+password = decrypt(os.environ["DB"], "~/.ssh/id_ed25519", passphrase=...)
+```
+
+If the table has no value for the key, the error gives the key's identifier and the identifiers the table holds, to find which server is missing. A key in the old PEM format (`BEGIN RSA PRIVATE KEY`) shows no public part, so every value is tried in turn, and the passphrase is asked for once.
+
+A plain value without a table keeps working exactly as before. Each value is a standard age file, so one entry can also be decrypted by hand: `echo "$VALUE" | base64 -d | age -d -i ~/.ssh/id_ed25519`.
+
+### Encrypting a file
+
+`secret-env encrypt-file` encrypts any file with a public key and writes the result, base64-encoded on a single line, to a `.b64` file:
+
+```bash
+secret-env encrypt-file report.pdf ~/.ssh/id_ed25519.pub     # writes report.pdf.b64
+secret-env encrypt-file report.pdf ~/.ssh/id_ed25519.pub -o backup/report.b64
+```
+
+- **Any content** is accepted: binary, empty, or text in any encoding. The file is read whole into memory, and base64 makes the output about a third bigger than the encrypted file.
+- **The original file is never modified.** The output is not overwritten unless you pass `--force`, and it can never be the source file itself.
+- **Nothing is written to standard output** (only `secret-env: wrote report.pdf.b64` on standard error), and an error (unreadable file, wrong key) leaves no `.b64` file behind, because the encryption is done before the output is created.
+- **`--engine`** selects the engine, as everywhere else.
+
+The format is the same as for the variables: a standard [age](https://age-encryption.org) file, base64-encoded. It is decrypted with the private key, with or without this package:
+
+```bash
+base64 -d report.pdf.b64 | age -d -i ~/.ssh/id_ed25519 > report.pdf
+```
 
 Ready-to-run scripts for Bash, ksh, PowerShell and Python, with instructions to generate a key pair on Windows, Linux, macOS and Unix, are in [`examples/`](examples/).
 
@@ -127,13 +223,13 @@ Pushing a version tag runs the tests, builds the wheel and the sdist, and create
 
 ```bash
 # after bumping `version` in pyproject.toml
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.2.9 && git push origin v0.2.9
 ```
 
 The tag must match the version in `pyproject.toml`. Once the release is created, the same packages are published to PyPI, so `pip install ssh-secret-env` gets the new version. A release can also be installed directly:
 
 ```bash
-pip install https://github.com/Kanso05/secret-env/releases/download/v0.2.0/ssh_secret_env-0.2.0-py3-none-any.whl
+pip install https://github.com/Kanso05/secret-env/releases/download/v0.2.9/ssh_secret_env-0.2.9-py3-none-any.whl
 ```
 
 PyPI publishing uses [trusted publishing](https://docs.pypi.org/trusted-publishers/), so no token is stored. One-time setup on pypi.org (*Your projects > Publishing*, or *Your account > Publishing* for a new project): add a GitHub publisher with owner `Kanso05`, repository `secret-env`, workflow `release.yml` and environment `pypi`. Then create an environment named `pypi` in the repository settings (*Settings > Environments*); adding yourself as a required reviewer makes each upload wait for your approval.
