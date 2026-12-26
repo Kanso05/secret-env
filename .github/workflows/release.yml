@@ -57,8 +57,8 @@ jobs:
         run: |
           ssh-keygen -q -t ed25519 -N "" -f "$RUNNER_TEMP/key"
           exe="$APP/secret-env.exe"
-          eval "$(printf '%s\n' 'smoke test é' | "$exe" encrypt MDP "$RUNNER_TEMP/key.pub")"
-          eval "$("$exe" decrypt PLAIN "$RUNNER_TEMP/key" "$MDP")"
+          eval "$(printf '%s\n' 'smoke test é' | "$exe" encrypt --shell posix MDP "$RUNNER_TEMP/key.pub")"
+          eval "$("$exe" decrypt --shell posix PLAIN "$RUNNER_TEMP/key" "$MDP")"
           test "$PLAIN" = 'smoke test é'
 
   unix-smoke:
@@ -87,8 +87,8 @@ jobs:
           exe="$RUNNER_TEMP/with space/bin/secret-env"
           "$exe" --help
           ssh-keygen -q -t ed25519 -N "" -f "$RUNNER_TEMP/key"
-          eval "$(printf '%s\n' 'smoke test é' | "$exe" encrypt MDP "$RUNNER_TEMP/key.pub")"
-          eval "$("$exe" decrypt PLAIN "$RUNNER_TEMP/key" "$MDP")"
+          eval "$(printf '%s\n' 'smoke test é' | "$exe" encrypt --shell posix MDP "$RUNNER_TEMP/key.pub")"
+          eval "$("$exe" decrypt --shell posix PLAIN "$RUNNER_TEMP/key" "$MDP")"
           test "$PLAIN" = 'smoke test é'
 
   release:
