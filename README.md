@@ -223,22 +223,29 @@ src/ssh_secret_env/
     └── outbound/            engines, passphrase, export to the shell
 ```
 
-## Standalone Windows archive
+## Standalone archives (Windows, Linux, macOS)
 
 To use `secret-env` as an application, without Python or `pip` on the machine:
 
 ```bash
-scripts/bootstrap.sh                      # or scripts/bootstrap.ps1: creates .venv
-.venv/bin/python scripts/package.py       # writes dist/ssh-secret-env-<version>-windows-x64.zip
+scripts/bootstrap.sh                                   # or scripts/bootstrap.ps1: creates .venv
+.venv/bin/python scripts/package.py                    # every target, into dist/
+.venv/bin/python scripts/package.py --target linux-x64 # or windows-x64, linux-arm64, macos-x64, macos-arm64
 ```
 
-The script runs on Linux, macOS or Windows. It downloads an embedded Python for Windows (checksum verified) and the Windows wheels of every dependency (`pyage` and `keyring` included), then builds `secret-env.exe`. Unzip the archive anywhere and run `secret-env.exe --help`: the folder holds the `.exe` and a `python\` directory with the library and its dependencies, and can be moved or copied.
+| Archive | Launcher |
+|---|---|
+| `ssh-secret-env-<version>-windows-x64.zip` | `secret-env.exe` |
+| `ssh-secret-env-<version>-linux-x64.tar.gz`, `-linux-arm64` | `secret-env` (needs glibc 2.28 or newer) |
+| `ssh-secret-env-<version>-macos-x64.tar.gz`, `-macos-arm64` | `secret-env` (run `xattr -dr com.apple.quarantine .` once after downloading with a browser) |
 
-A virtual environment is not used inside the archive: it records the absolute path of its Python and breaks as soon as it is moved. `python\Lib\site-packages` isolates the dependencies the same way and stays relocatable.
+Each archive has a `.sha256` file. The script runs on any of the three systems: it downloads the embedded Python of the target (checksum verified) and the wheels of every dependency for that platform (`pyage` and `keyring` included), without running anything from the target. Unpack the archive anywhere and run `secret-env --help`: the folder holds the launcher and a `python/` directory with the library and its dependencies, and can be moved or copied. On Linux and macOS the launcher follows symbolic links: `ln -s "$PWD/secret-env" ~/.local/bin/secret-env` puts it on the `PATH`.
+
+A virtual environment is not used inside the archives: it records the absolute path of its Python and breaks as soon as it is moved. The embedded Python's own `site-packages` isolates the dependencies the same way and stays relocatable.
 
 ## Release
 
-Pushing a version tag runs the tests, builds the wheel, the sdist and the standalone Windows archive, checks the archive on a Windows runner (unzipped in a folder whose name contains a space, then an encrypt/decrypt round trip), and creates a GitHub release with all of them attached. Only the wheel and the sdist go to PyPI:
+Pushing a version tag runs the tests, builds the wheel, the sdist and the standalone archives, runs the Windows, Linux x64 and macOS arm64 ones on a real runner (unpacked in a folder whose name contains a space, then an encrypt/decrypt round trip; the Linux arm64 and macOS Intel ones are built but not run), and creates a GitHub release with all of them attached. Only the wheel and the sdist go to PyPI:
 
 ```bash
 # after bumping `version` in pyproject.toml

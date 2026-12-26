@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag such as v0.1.0 to publish a GitHub release with the pip packages
-# and the standalone Windows archive.
+# and the standalone archives (Windows, Linux, macOS).
 on:
   push:
     tags: ["v*"]
@@ -14,8 +14,8 @@ jobs:
     name: Tests and build
     uses: ./.github/workflows/ci.yml
 
-  windows-archive:
-    name: Windows archive
+  archives:
+    name: Standalone archives
     needs: ci
     runs-on: ubuntu-latest
     steps:
@@ -23,29 +23,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Build the archive
-        run: python scripts/package.py --output windows/
+      - name: Build the archives
+        run: python scripts/package.py --output archives/
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-archive
-          path: windows/
+          name: archives
+          path: archives/
           if-no-files-found: error
 
   windows-smoke:
-    name: Run the archive on Windows
-    needs: windows-archive
+    name: Run the Windows archive
+    needs: archives
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: windows-archive
-          path: windows/
+          name: archives
+          path: archives/
       # A folder name with a space checks that the launcher finds its Python anywhere.
       - name: Unzip
         shell: pwsh
         run: |
           $target = Join-Path $env:RUNNER_TEMP 'with space'
-          Expand-Archive (Get-ChildItem windows/*.zip).FullName -DestinationPath $target
+          Expand-Archive (Get-ChildItem archives/*windows-x64.zip).FullName -DestinationPath $target
           $app = (Get-ChildItem $target -Directory).FullName
           "APP=$app" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Help
@@ -60,9 +60,39 @@ jobs:
           eval "$("$exe" decrypt PLAIN "$RUNNER_TEMP/key" "$MDP")"
           test "$PLAIN" = 'smoke test é'
 
+  unix-smoke:
+    name: Run the ${{ matrix.target }} archive
+    needs: archives
+    # linux-arm64 and macos-x64 are built but not run here: no runner is guaranteed for them.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, target: linux-x64}
+          - {os: macos-latest, target: macos-arm64}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: archives
+          path: archives/
+      # A folder name with a space, and a symbolic link, check that the launcher finds its Python.
+      - name: Unpack, help, encrypt then decrypt
+        run: |
+          mkdir -p "$RUNNER_TEMP/with space/bin"
+          tar -xzf archives/*-${{ matrix.target }}.tar.gz -C "$RUNNER_TEMP/with space"
+          app=$(echo "$RUNNER_TEMP/with space"/ssh-secret-env-*)
+          ln -s "$app/secret-env" "$RUNNER_TEMP/with space/bin/secret-env"
+          exe="$RUNNER_TEMP/with space/bin/secret-env"
+          "$exe" --help
+          ssh-keygen -q -t ed25519 -N "" -f "$RUNNER_TEMP/key"
+          eval "$(printf '%s\n' 'smoke test é' | "$exe" encrypt MDP "$RUNNER_TEMP/key.pub")"
+          eval "$("$exe" decrypt PLAIN "$RUNNER_TEMP/key" "$MDP")"
+          test "$PLAIN" = 'smoke test é'
+
   release:
     name: GitHub release
-    needs: [ci, windows-smoke]
+    needs: [ci, windows-smoke, unix-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -84,8 +114,8 @@ jobs:
           path: dist/
       - uses: actions/download-artifact@v4
         with:
-          name: windows-archive
-          path: windows/
+          name: archives
+          path: archives/
       - name: Check the packages
         run: |
           python -m pip install twine
@@ -93,7 +123,7 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* windows/* --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/* archives/* --title "$GITHUB_REF_NAME" --generate-notes
 
   pypi:
     name: Publish to PyPI
