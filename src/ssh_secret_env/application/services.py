@@ -4,8 +4,9 @@ import base64
 import re
 from pathlib import Path
 
+from ..domain.keys import PublicKey
 from ..domain.model import PassphraseRequired, SecretError, VariableName, check_text
-from .ports import Engine, Environment, PassphraseSource
+from .ports import Engine, Environment, KeyCatalog, PassphraseSource
 
 
 class SecretService:
@@ -47,6 +48,24 @@ class VariableService:
 
     def decrypt(self, name: VariableName, text: str, private_key: Path) -> None:
         self._environment.set(name, self._secrets.decrypt(text, private_key))
+
+
+class DotenvService:
+    """Builds the line to append to a .env file, with a key picked from a location."""
+
+    def __init__(self, secrets: SecretService, catalog: KeyCatalog) -> None:
+        self._secrets = secrets
+        self._catalog = catalog
+
+    def find_keys(self, location: Path) -> list[PublicKey]:
+        keys = self._catalog.find(location)
+        if not keys:
+            raise SecretError(f"no public key found in {location}: Ed25519 or RSA expected")
+        return keys
+
+    def line(self, name: VariableName, text: str, key: PublicKey) -> str:
+        # base64 only holds letters, digits, "+", "/" and "=": safe without quotes in a .env.
+        return f"{name.value}={self._secrets.encrypt(text, key.path)}"
 
 
 def _decode(text: str) -> bytes:

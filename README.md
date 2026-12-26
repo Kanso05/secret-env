@@ -58,6 +58,22 @@ secret-env decrypt --shell powershell MDP_PLAIN ~/.ssh/id_ed25519 $env:MDP | Inv
 - **A decrypted variable** is passed to every process launched afterwards: `unset` it after use.
 - **Windows** has not been tested. `powershell` is the default value of `--shell` there; Git Bash needs `--shell posix`.
 
+### Adding a line to a `.env` file
+
+`secret-env dotenv` takes a location holding public keys: either a directory of `.pub` files (one key per file), or a single public key file. It lists the Ed25519 and RSA keys it finds with their fingerprint, asks which one to use (no question if there is only one), asks for the secret without echo, twice, and prints the `.env` line:
+
+```console
+$ secret-env dotenv ~/.ssh >> .env
+1) id_ed25519.pub  ssh-ed25519  SHA256:L2ONDxf+rGMVHTkR1moI6LqdwCTBeqWqxvk+EXDSPIU  me@host
+2) id_rsa.pub  ssh-rsa  SHA256:TbUNx/Mxe/PBKpLX+xiEZVszbvHu9Ee6JyxfFm6xsVM  me@host
+Public key [1-2]: 1
+Variable name: MDP
+Secret to encrypt (hidden input):
+Confirm the secret:
+```
+
+The line appended to `.env` is `MDP=<value>`, where the value is the encrypted secret in base64 on a single line, with no quote needed. The menu and the questions go to standard error, so only the line reaches `>> .env`; on an error, nothing is written. `--name MDP` skips the variable name question and `--engine` selects the engine. To read the value back, use `secret-env decrypt` or `decrypt()` with the private key.
+
 Ready-to-run scripts for Bash, ksh, PowerShell and Python, with instructions to generate a key pair on Windows, Linux, macOS and Unix, are in [`examples/`](examples/).
 
 ## Format and engines
@@ -111,13 +127,13 @@ Pushing a version tag runs the tests, builds the wheel and the sdist, and create
 
 ```bash
 # after bumping `version` in pyproject.toml
-git tag v0.1.0 && git push origin v0.1.0
+git tag v0.2.0 && git push origin v0.2.0
 ```
 
 The tag must match the version in `pyproject.toml`. Once the release is created, the same packages are published to PyPI, so `pip install ssh-secret-env` gets the new version. A release can also be installed directly:
 
 ```bash
-pip install https://github.com/Kanso05/secret-env/releases/download/v0.1.0/ssh_secret_env-0.1.0-py3-none-any.whl
+pip install https://github.com/Kanso05/secret-env/releases/download/v0.2.0/ssh_secret_env-0.2.0-py3-none-any.whl
 ```
 
 PyPI publishing uses [trusted publishing](https://docs.pypi.org/trusted-publishers/), so no token is stored. One-time setup on pypi.org (*Your projects > Publishing*, or *Your account > Publishing* for a new project): add a GitHub publisher with owner `Kanso05`, repository `secret-env`, workflow `release.yml` and environment `pypi`. Then create an environment named `pypi` in the repository settings (*Settings > Environments*); adding yourself as a required reviewer makes each upload wait for your approval.

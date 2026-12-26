@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Protocol
 
+from ..domain.keys import PublicKey
 from ..domain.model import VariableName
 
 
@@ -21,6 +22,10 @@ class Engine(Protocol):
 
 class PassphraseSource(Protocol):
     def get(self) -> bytes: ...
+
+
+class KeyCatalog(Protocol):
+    def find(self, location: Path) -> list[PublicKey]: ...
 
 
 class Environment(Protocol):
