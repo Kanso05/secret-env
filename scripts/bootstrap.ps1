@@ -68,7 +68,9 @@ if (-not $Force -and (Test-Path $pythonExe) -and $current -eq $stamp) {
 } else {
     $archive = "cpython-$PythonVersion+$Release-$triple-install_only.tar.gz"
     $base = "https://github.com/astral-sh/python-build-standalone/releases/download/$Release"
-    $work = Join-Path ([System.IO.Path]::GetTempPath()) ("secret-env-" + [guid]::NewGuid().ToString('N'))
+    # Next to the destination, so that the final move is a rename on the same volume.
+    $work = Join-Path $root '.python-work'
+    if (Test-Path $work) { Remove-Item -Recurse -Force $work }
     New-Item -ItemType Directory -Path $work | Out-Null
     try {
         Write-Step "downloading $archive"
@@ -86,7 +88,8 @@ if (-not $Force -and (Test-Path $pythonExe) -and $current -eq $stamp) {
         Write-Step "installing embedded Python into $pythonDir"
         Invoke-Checked 'tar' @('-xzf', $archivePath, '-C', $work)
         if (Test-Path $pythonDir) { Remove-Item -Recurse -Force $pythonDir }
-        Move-Item (Join-Path $work 'python') $pythonDir
+        # A rename, not Move-Item: it would copy file by file and trip on the symbolic links.
+        [System.IO.Directory]::Move((Join-Path $work 'python'), $pythonDir)
         Set-Content -Path $stampFile -Value $stamp -NoNewline
         # The venv was built on the previous interpreter: rebuild it.
         if (Test-Path $venvDir) { Remove-Item -Recurse -Force $venvDir }
