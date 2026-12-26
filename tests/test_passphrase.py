@@ -162,3 +162,9 @@ def test_keyring_and_passphrase_file_are_exclusive(keys, tmp_path, launch_decryp
     )
     assert code == 1
     assert "not allowed with" in err
+
+
+def test_keyring_entry_requires_keyring(keys, launch_decrypt):
+    code, out, err = launch_decrypt("--keyring-entry", "prod", keys["ed25519"].private, "zzz")
+    assert (code, out) == (1, "false\n")
+    assert "--keyring-entry requires --keyring" in err

@@ -136,7 +136,10 @@ def parse(
         metavar="KEY",
         help="public key to use: a number, a file name or a fingerprint (default: asked)",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    if getattr(args, "keyring_entry", None) and not args.keyring:
+        decrypt.error("--keyring-entry requires --keyring")
+    return args
 
 
 def run(args: argparse.Namespace, service: VariableService) -> None:
