@@ -6,6 +6,7 @@ Each script encrypts a secret typed without echo with the public key, then decry
 |---|---|
 | `bash.sh` | Bash (Linux, macOS, Git Bash) |
 | `ksh.ksh` | Korn shell: ksh93, mksh, pdksh (Unix, BSD, AIX, Solaris) |
+| `zsh.zsh` | Zsh (Linux, macOS) |
 | `powershell.ps1` | PowerShell 7 (Windows, Linux, macOS) |
 | `python_example.py` | Python, without going through the shell |
 
@@ -92,6 +93,7 @@ On Alpine or a BSD, `pyrage` has no prebuilt binary: `pip` compiles it and needs
 ```bash
 ./bash.sh                       # Linux, macOS
 ./ksh.ksh                       # Unix
+./zsh.zsh                       # Linux, macOS
 ```
 
 ```powershell
@@ -148,4 +150,4 @@ See the [README](../README.md#encrypting-a-file) for the options.
 
 - The scripts pass the secret through standard input (or the pipeline), not as an argument: an argument stays visible in the history and in `ps`.
 - If the private key is protected, the passphrase is asked for on the terminal at decryption time. Without a terminal (cron, CI), see `--passphrase-file` in the [README](../README.md#from-the-shell).
-- `bash.sh`, `ksh.ksh`, `python_example.py` and `powershell.ps1` (PowerShell 7.7.1) were run with an Ed25519 key on Linux. Windows, macOS and Unix, including the key generation commands for them, have not been tested. `ksh.ksh` was not run in a real ksh either: it was only run with `sh` (dash), since it uses POSIX syntax only.
+- `bash.sh`, `ksh.ksh`, `zsh.zsh`, `python_example.py` and `powershell.ps1` (PowerShell 7.7.1) were run with an Ed25519 key on Linux. Windows, macOS and Unix, including the key generation commands for them, have not been tested. `ksh.ksh` and `zsh.zsh` were run in a real ksh and a real zsh.

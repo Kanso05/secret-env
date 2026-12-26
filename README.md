@@ -170,7 +170,7 @@ The format is the same as for the variables: a standard [age](https://age-encryp
 base64 -d report.pdf.b64 | age -d -i ~/.ssh/id_ed25519 > report.pdf
 ```
 
-Ready-to-run scripts for Bash, ksh, PowerShell and Python, with instructions to generate a key pair on Windows, Linux, macOS and Unix, are in [`examples/`](examples/).
+Ready-to-run scripts for Bash, ksh, zsh, PowerShell and Python, with instructions to generate a key pair on Windows, Linux, macOS and Unix, are in [`examples/`](examples/).
 
 ## Format and engines
 

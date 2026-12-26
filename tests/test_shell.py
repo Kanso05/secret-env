@@ -26,7 +26,7 @@ def launch(shell: str, script: str, **variables: object) -> subprocess.Completed
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX shell required")
-@pytest.mark.parametrize("shell", ["sh", "bash", "zsh"])
+@pytest.mark.parametrize("shell", ["sh", "bash", "zsh", "ksh"])
 def test_posix(shell, engine, keys, passphrase_file):
     result = launch(
         shell,
