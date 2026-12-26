@@ -84,7 +84,7 @@ def test_hidden_input_must_be_confirmed(launch, keys, monkeypatch):
     answers = iter(["one", "two"])
     monkeypatch.setattr(cli, "getpass", lambda prompt: next(answers))
     monkeypatch.setattr(cli.VariableService, "encrypt", lambda *_: pytest.fail("must not encrypt"))
-    code, output, error = launch("encrypt", "MDP", keys["free"].public, stdin=None)
+    _code, output, error = launch("encrypt", "MDP", keys["free"].public, stdin=None)
     assert "export" not in output
     assert "the two entries differ" in error
 

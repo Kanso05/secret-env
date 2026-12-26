@@ -8,7 +8,12 @@ from .adapters.inbound import cli
 from .adapters.outbound.env_file import EnvFile
 from .adapters.outbound.export_shell import DEFAULT_SHELL, EXPORTS
 from .adapters.outbound.key_directory import KeyDirectory
-from .adapters.outbound.passphrase import FilePassphrase, SuppliedPassphrase, TerminalPassphrase
+from .adapters.outbound.passphrase import (
+    FilePassphrase,
+    KeyringPassphrase,
+    SuppliedPassphrase,
+    TerminalPassphrase,
+)
 from .application.ports import PassphraseSource
 from .application.services import DotenvService, SecretService, VariableService
 from .composition import DEFAULT_ENGINE, ENGINES, create_engine
@@ -50,7 +55,11 @@ def main() -> int:
 
 def _passphrase(args: argparse.Namespace) -> PassphraseSource:
     file = getattr(args, "passphrase_file", None)
-    return FilePassphrase(file) if file else TerminalPassphrase()
+    if file:
+        return FilePassphrase(file)
+    if getattr(args, "keyring", False):
+        return KeyringPassphrase(args.keyring_entry or args.key.name)
+    return TerminalPassphrase()
 
 
 if __name__ == "__main__":

@@ -41,3 +41,31 @@ class SuppliedPassphrase:
         if self.value is None:
             raise PassphraseRequired("private key is protected: the passphrase is required")
         return self.value.encode()
+
+
+@dataclass(frozen=True)
+class KeyringPassphrase:
+    """Passphrase stored in the system keystore (Windows Credential Manager, macOS Keychain,
+    Secret Service or KWallet on Linux), through the optional `keyring` package."""
+
+    entry: str
+    service: str = "secret-env"
+
+    def get(self) -> bytes:
+        try:
+            import keyring
+            from keyring.errors import KeyringError
+        except ImportError:
+            raise SecretError(
+                "keystore support missing: pip install 'ssh-secret-env[keyring]'"
+            ) from None
+        try:
+            value = keyring.get_password(self.service, self.entry)
+        except KeyringError as error:
+            raise SecretError(f"keystore unavailable: {error}") from None
+        if value is None:
+            raise SecretError(
+                f"no passphrase in the keystore for {self.entry!r} (service {self.service!r}): "
+                f"store it with: keyring set {self.service} {self.entry}"
+            )
+        return value.encode()

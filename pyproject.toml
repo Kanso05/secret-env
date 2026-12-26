@@ -33,7 +33,8 @@ dependencies = ["pyrage>=1.4", "cryptography[ssh]"]
 [project.optional-dependencies]
 # Capped at 0.5.x: pyage's Ed25519 format is non-standard and could change.
 pyage = ["age~=0.5.1"]
-dev = ["ssh-secret-env[pyage]", "pytest>=8", "pytest-cov>=7", "ruff", "vulture"]
+keyring = ["keyring>=24"]
+dev = ["ssh-secret-env[pyage,keyring]", "pytest>=8", "pytest-cov>=7", "ruff", "vulture"]
 
 [project.scripts]
 secret-env = "ssh_secret_env.__main__:main"

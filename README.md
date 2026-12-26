@@ -42,7 +42,13 @@ eval "$(secret-env decrypt MDP_PLAIN ~/.ssh/id_ed25519 "$MDP")"
 
 # Without a terminal (cron, CI); options go right after the action
 eval "$(secret-env decrypt --passphrase-file /run/secrets/pp MDP_PLAIN ~/.ssh/id_ed25519 "$MDP")"
+
+# Passphrase kept in the system keystore (pip install 'ssh-secret-env[keyring]')
+keyring set secret-env id_ed25519        # once: stores the passphrase
+eval "$(secret-env decrypt --keyring MDP_PLAIN ~/.ssh/id_ed25519 "$MDP")"
 ```
+
+With `--keyring`, the passphrase is read from the system keystore (Windows Credential Manager, macOS Keychain, Secret Service or KWallet on Linux) under the service `secret-env`. The entry is named after the private key file; `--keyring-entry NAME` picks another one. It cannot be combined with `--passphrase-file`. If the entry is missing, the command fails and tells how to store it; it never falls back to a prompt.
 
 PowerShell 7:
 

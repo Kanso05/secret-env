@@ -17,6 +17,7 @@ examples:
   eval "$(secret-env encrypt MDP ~/.ssh/id_ed25519.pub 'my secret')"
   eval "$(secret-env encrypt MDP ~/.ssh/id_ed25519.pub < secret.txt)"
   eval "$(secret-env decrypt MDP_PLAIN ~/.ssh/id_ed25519 "$MDP")"
+  eval "$(secret-env decrypt --keyring MDP_PLAIN ~/.ssh/id_ed25519 "$MDP")"
   secret-env dotenv ~/.ssh >> .env
   secret-env encrypt-file report.pdf ~/.ssh/id_ed25519.pub
   printf '%s\n' "$secret" | secret-env dotenv ~/.ssh --key id_ed25519.pub --name MDP >> .env
@@ -60,11 +61,25 @@ def parse(
         action.add_argument("name", metavar="NAME", help="variable to set")
         action.add_argument("key", metavar=key, type=_file, help="path of the key")
         action.add_argument("text", metavar="TEXT", nargs="?", help="default: standard input")
-    decrypt.add_argument(
+    source = decrypt.add_mutually_exclusive_group()
+    source.add_argument(
         "--passphrase-file",
         type=Path,
         metavar="FILE",
         help="reads the passphrase from a file instead of the terminal",
+    )
+    source.add_argument(
+        "--keyring",
+        action="store_true",
+        help=(
+            "reads the passphrase from the system keystore (service 'secret-env'), "
+            "stored with: keyring set secret-env ENTRY"
+        ),
+    )
+    decrypt.add_argument(
+        "--keyring-entry",
+        metavar="ENTRY",
+        help="with --keyring, the keystore entry (default: the private key file name)",
     )
     encrypt_file = actions.add_parser(
         "encrypt-file",

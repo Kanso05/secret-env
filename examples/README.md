@@ -9,6 +9,7 @@ Each script encrypts a secret typed without echo with the public key, then decry
 | `zsh.zsh` | Zsh (Linux, macOS) |
 | `powershell.ps1` | PowerShell 7 (Windows, Linux, macOS) |
 | `python_example.py` | Python, without going through the shell |
+| [`keystores.md`](keystores.md) | Reading the key passphrase from Azure Key Vault, Azure DevOps, AWS, Delinea, a Java keystore or Terraform |
 
 All of them read the key from `~/.ssh/id_ed25519_secret_env` (and `.pub` for the public key). `SECRET_ENV_KEY` points to another key:
 
