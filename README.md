@@ -223,9 +223,22 @@ src/ssh_secret_env/
     └── outbound/            engines, passphrase, export to the shell
 ```
 
+## Standalone Windows archive
+
+To use `secret-env` as an application, without Python or `pip` on the machine:
+
+```bash
+scripts/bootstrap.sh                      # or scripts/bootstrap.ps1: creates .venv
+.venv/bin/python scripts/package.py       # writes dist/ssh-secret-env-<version>-windows-x64.zip
+```
+
+The script runs on Linux, macOS or Windows. It downloads an embedded Python for Windows (checksum verified) and the Windows wheels of every dependency (`pyage` and `keyring` included), then builds `secret-env.exe`. Unzip the archive anywhere and run `secret-env.exe --help`: the folder holds the `.exe` and a `python\` directory with the library and its dependencies, and can be moved or copied.
+
+A virtual environment is not used inside the archive: it records the absolute path of its Python and breaks as soon as it is moved. `python\Lib\site-packages` isolates the dependencies the same way and stays relocatable.
+
 ## Release
 
-Pushing a version tag runs the tests, builds the wheel and the sdist, and creates a GitHub release with both attached:
+Pushing a version tag runs the tests, builds the wheel, the sdist and the standalone Windows archive, checks the archive on a Windows runner (unzipped in a folder whose name contains a space, then an encrypt/decrypt round trip), and creates a GitHub release with all of them attached. Only the wheel and the sdist go to PyPI:
 
 ```bash
 # after bumping `version` in pyproject.toml

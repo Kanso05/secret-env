@@ -1,6 +1,7 @@
 name: Release
 
-# Push a tag such as v0.1.0 to publish a GitHub release with the pip packages.
+# Push a tag such as v0.1.0 to publish a GitHub release with the pip packages
+# and the standalone Windows archive.
 on:
   push:
     tags: ["v*"]
@@ -13,9 +14,55 @@ jobs:
     name: Tests and build
     uses: ./.github/workflows/ci.yml
 
+  windows-archive:
+    name: Windows archive
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build the archive
+        run: python scripts/package.py --output windows/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-archive
+          path: windows/
+          if-no-files-found: error
+
+  windows-smoke:
+    name: Run the archive on Windows
+    needs: windows-archive
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-archive
+          path: windows/
+      # A folder name with a space checks that the launcher finds its Python anywhere.
+      - name: Unzip
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'with space'
+          Expand-Archive (Get-ChildItem windows/*.zip).FullName -DestinationPath $target
+          $app = (Get-ChildItem $target -Directory).FullName
+          "APP=$app" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Help
+        shell: pwsh
+        run: '& "$env:APP\secret-env.exe" --help'
+      - name: Encrypt then decrypt
+        shell: bash
+        run: |
+          ssh-keygen -q -t ed25519 -N "" -f "$RUNNER_TEMP/key"
+          exe="$APP/secret-env.exe"
+          eval "$(printf '%s\n' 'smoke test é' | "$exe" encrypt MDP "$RUNNER_TEMP/key.pub")"
+          eval "$("$exe" decrypt PLAIN "$RUNNER_TEMP/key" "$MDP")"
+          test "$PLAIN" = 'smoke test é'
+
   release:
     name: GitHub release
-    needs: ci
+    needs: [ci, windows-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -35,6 +82,10 @@ jobs:
         with:
           name: dist
           path: dist/
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-archive
+          path: windows/
       - name: Check the packages
         run: |
           python -m pip install twine
@@ -42,7 +93,7 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/* windows/* --title "$GITHUB_REF_NAME" --generate-notes
 
   pypi:
     name: Publish to PyPI
